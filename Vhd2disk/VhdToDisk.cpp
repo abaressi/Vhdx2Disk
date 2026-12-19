@@ -1,7 +1,10 @@
-#include <virtdisk.h>
-#include <winioctl.h>
-#pragma comment(lib, "VirtDisk.lib")
 #include "StdAfx.h"
+
+#include <winioctl.h>
+#include <virtdisk.h>
+
+#pragma comment(lib, "VirtDisk.lib")
+
 #include "Trace.h"
 #include "VhdToDisk.h"
 #include "resource.h"
