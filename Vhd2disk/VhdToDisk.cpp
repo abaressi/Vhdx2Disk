@@ -572,8 +572,12 @@ BOOL CVhdToDisk::DumpVhdxToDisk(const LPWSTR path, const LPWSTR drive, const HWN
             if(!ReadFile(source, buffer, request, &read, NULL) || read != request ||
                !WriteFile(target, buffer, read, &written, NULL) || written != read) {success=FALSE;break;}
             copied += read;
-            SendMessage(GetDlgItem(window, IDC_PROGRESS_DUMP), PBM_SETPOS,
-                        (WPARAM)((copied / 1024 * 1000) / (srcLen.Length.QuadPart / 1024 + 1)), 0);
+            SendMessage(
+    GetDlgItem(window, IDC_PROGRESS_DUMP),
+    PBM_SETPOS,
+    (WPARAM)(copied * 1000 / srcLen.Length.QuadPart),
+    0
+);
         }
         if(success && !FlushFileBuffers(target)) success=FALSE;
         VirtualFree(buffer, 0, MEM_RELEASE);
