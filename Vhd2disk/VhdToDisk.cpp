@@ -1,5 +1,4 @@
 #include "StdAfx.h"
-
 #include <winioctl.h>
 #include <virtdisk.h>
 
