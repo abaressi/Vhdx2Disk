@@ -500,7 +500,15 @@ exit:
 // This deliberately does not alter the legacy dynamic-VHD parser.
 BOOL CVhdToDisk::DumpVhdxToDisk(const LPWSTR path, const LPWSTR drive, const HWND window)
 {
-    VIRTUAL_STORAGE_TYPE storage = { VIRTUAL_STORAGE_TYPE_DEVICE_VHDX, VIRTUAL_STORAGE_TYPE_VENDOR_MICROSOFT };
+    const GUID microsoftVendor = {
+    0xEC984AEC, 0xA0F9, 0x47E9,
+    { 0x90, 0x1F, 0x71, 0x41, 0x5A, 0x66, 0x34, 0x5B }
+};
+
+VIRTUAL_STORAGE_TYPE storage = {
+    VIRTUAL_STORAGE_TYPE_DEVICE_VHDX,
+    microsoftVendor
+};
     OPEN_VIRTUAL_DISK_PARAMETERS op = {0};
     op.Version = OPEN_VIRTUAL_DISK_VERSION_1;
     HANDLE virtualDisk = INVALID_HANDLE_VALUE, source = INVALID_HANDLE_VALUE, target = INVALID_HANDLE_VALUE;
