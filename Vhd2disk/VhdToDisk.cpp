@@ -1,3 +1,6 @@
+#include <virtdisk.h>
+#include <winioctl.h>
+#pragma comment(lib, "VirtDisk.lib")
 #include "StdAfx.h"
 #include "Trace.h"
 #include "VhdToDisk.h"
@@ -7,6 +10,7 @@ CVhdToDisk::CVhdToDisk(void)
 {
 	m_hVhdFile = NULL;
 	m_hPhysicalDrive = NULL;
+	m_isVhdx = FALSE;
 
 	ZeroMemory(&m_Foot, sizeof(VHD_FOOTER));
 	ZeroMemory(&m_Dyn, sizeof(VHD_DYNAMIC));
@@ -16,10 +20,13 @@ CVhdToDisk::CVhdToDisk(LPWSTR sPath)
 {
 	m_hVhdFile = NULL;
 	m_hPhysicalDrive = NULL;
+	m_isVhdx = FALSE;
 
 	ZeroMemory(&m_Foot, sizeof(VHD_FOOTER));
 	ZeroMemory(&m_Dyn, sizeof(VHD_DYNAMIC));
 
+	m_isVhdx = (wcsrchr(sPath, L'.') && _wcsicmp(wcsrchr(sPath, L'.'), L".vhdx") == 0);
+	if(m_isVhdx) return;
 	if(!OpenVhdFile(sPath))
 		return;
 
@@ -131,6 +138,11 @@ BOOL CVhdToDisk::ReadDynHeader()
 
 BOOL CVhdToDisk::ParseFirstSector(HWND hDlg)
 {
+	if(m_isVhdx) {
+		ListView_DeleteAllItems(GetDlgItem(hDlg, IDC_LIST_VOLUME));
+		SetDlgItemText(hDlg, IDC_STATIC_STATUS, L"VHDX selected (partition preview unavailable)");
+		return TRUE;
+	}
 	BOOL bReturn = FALSE;
 	DWORD dwBootSector = 0x00000000;
 	DWORD dwByteRead = 0;
@@ -430,6 +442,8 @@ clean:
 
 BOOL CVhdToDisk::DumpVhdToDisk(const LPWSTR sPath, const LPWSTR sDrive, const HWND phWnd)
 {
+	if(wcsrchr(sPath, L'.') && _wcsicmp(wcsrchr(sPath, L'.'), L".vhdx") == 0)
+		return DumpVhdxToDisk(sPath, sDrive, phWnd);
 	BOOL bReturn = FALSE;
 
 	if(m_hVhdFile == NULL)
@@ -479,4 +493,91 @@ clean:
 
 exit:
 	return bReturn;
+}
+// VHDX path: attach read-only and copy the logical disk, including sparse zero blocks.
+// This deliberately does not alter the legacy dynamic-VHD parser.
+BOOL CVhdToDisk::DumpVhdxToDisk(const LPWSTR path, const LPWSTR drive, const HWND window)
+{
+    VIRTUAL_STORAGE_TYPE storage = { VIRTUAL_STORAGE_TYPE_DEVICE_VHDX, VIRTUAL_STORAGE_TYPE_VENDOR_MICROSOFT };
+    OPEN_VIRTUAL_DISK_PARAMETERS op = {0};
+    op.Version = OPEN_VIRTUAL_DISK_VERSION_1;
+    HANDLE virtualDisk = INVALID_HANDLE_VALUE, source = INVALID_HANDLE_VALUE, target = INVALID_HANDLE_VALUE;
+    BOOL success = FALSE;
+    DWORD status = OpenVirtualDisk(&storage, path, VIRTUAL_DISK_ACCESS_ATTACH_RO | VIRTUAL_DISK_ACCESS_GET_INFO,
+                                   OPEN_VIRTUAL_DISK_FLAG_NONE, &op, &virtualDisk);
+    if(status != ERROR_SUCCESS) goto done;
+    {
+        ATTACH_VIRTUAL_DISK_PARAMETERS ap = {0};
+        ap.Version = ATTACH_VIRTUAL_DISK_VERSION_1;
+        status = AttachVirtualDisk(virtualDisk, NULL, ATTACH_VIRTUAL_DISK_FLAG_READ_ONLY | ATTACH_VIRTUAL_DISK_FLAG_NO_DRIVE_LETTER,
+                                   0, &ap, NULL);
+        if(status != ERROR_SUCCESS) goto done;
+    }
+    {
+        WCHAR device[512] = {0};
+        ULONG length = sizeof(device);
+        status = GetVirtualDiskPhysicalPath(virtualDisk, &length, device);
+        if(status != ERROR_SUCCESS) goto done;
+        source = CreateFileW(device, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                             NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if(source == INVALID_HANDLE_VALUE) goto done;
+    }
+    {
+        GET_LENGTH_INFORMATION srcLen = {0}, dstLen = {0};
+        DWORD bytes = 0;
+        if(!DeviceIoControl(source, IOCTL_DISK_GET_LENGTH_INFO, NULL, 0, &srcLen, sizeof(srcLen), &bytes, NULL)) goto done;
+        target = CreateFileW(drive, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
+                             FILE_FLAG_WRITE_THROUGH, NULL);
+        if(target == INVALID_HANDLE_VALUE) goto done;
+        if(!DeviceIoControl(target, IOCTL_DISK_GET_LENGTH_INFO, NULL, 0, &dstLen, sizeof(dstLen), &bytes, NULL)) goto done;
+        if(srcLen.Length.QuadPart <= 0 || srcLen.Length.QuadPart > dstLen.Length.QuadPart) {
+            SendMessage(window, MYWM_UPDATE_STATUS, (WPARAM)L"Target disk is smaller than VHDX", 0);
+            goto done;
+        }
+        // Fail closed when Windows cannot identify the boot/system disk.
+        WCHAR windowsDir[MAX_PATH] = {0}, root[MAX_PATH] = {0}, volume[MAX_PATH] = {0};
+        if(!GetWindowsDirectoryW(windowsDir, MAX_PATH) ||
+           !GetVolumePathNameW(windowsDir, root, MAX_PATH) ||
+           !GetVolumeNameForVolumeMountPointW(root, volume, MAX_PATH)) goto done;
+        size_t n = wcslen(volume);
+        if(n && volume[n-1] == L'\\') volume[n-1] = 0;
+        HANDLE systemVolume = CreateFileW(volume, 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                          NULL, OPEN_EXISTING, 0, NULL);
+        if(systemVolume == INVALID_HANDLE_VALUE) goto done;
+        BYTE extBuffer[sizeof(VOLUME_DISK_EXTENTS) + sizeof(DISK_EXTENT)*32] = {0};
+        BOOL gotExtents = DeviceIoControl(systemVolume, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
+                                          NULL, 0, extBuffer, sizeof(extBuffer), &bytes, NULL);
+        CloseHandle(systemVolume);
+        if(!gotExtents) goto done;
+        DWORD targetNumber = 0;
+        if(swscanf_s(drive, L"\\\\.\\PhysicalDrive%lu", &targetNumber) != 1) goto done;
+        VOLUME_DISK_EXTENTS *ext = (VOLUME_DISK_EXTENTS*)extBuffer;
+        for(DWORD i=0; i<ext->NumberOfDiskExtents; ++i)
+            if(ext->Extents[i].DiskNumber == targetNumber) {
+                SendMessage(window, MYWM_UPDATE_STATUS, (WPARAM)L"Refusing to overwrite Windows system disk", 0);
+                goto done;
+            }
+        const DWORD chunk = 1024*1024;
+        BYTE *buffer = (BYTE*)VirtualAlloc(NULL, chunk, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if(!buffer) goto done;
+        SendMessage(GetDlgItem(window, IDC_PROGRESS_DUMP), PBM_SETRANGE32, 0, 1000);
+        LONGLONG copied = 0;
+        success = TRUE;
+        while(copied < srcLen.Length.QuadPart) {
+            DWORD request = (DWORD)((srcLen.Length.QuadPart-copied) < chunk ? (srcLen.Length.QuadPart-copied) : chunk);
+            DWORD read = 0, written = 0;
+            if(!ReadFile(source, buffer, request, &read, NULL) || read != request ||
+               !WriteFile(target, buffer, read, &written, NULL) || written != read) {success=FALSE;break;}
+            copied += read;
+            SendMessage(GetDlgItem(window, IDC_PROGRESS_DUMP), PBM_SETPOS,
+                        (WPARAM)((copied / 1024 * 1000) / (srcLen.Length.QuadPart / 1024 + 1)), 0);
+        }
+        if(success && !FlushFileBuffers(target)) success=FALSE;
+        VirtualFree(buffer, 0, MEM_RELEASE);
+    }
+done:
+    if(target != INVALID_HANDLE_VALUE) CloseHandle(target);
+    if(source != INVALID_HANDLE_VALUE) CloseHandle(source);
+    if(virtualDisk != INVALID_HANDLE_VALUE) { DetachVirtualDisk(virtualDisk, DETACH_VIRTUAL_DISK_FLAG_NONE, 0); CloseHandle(virtualDisk); }
+    return success;
 }

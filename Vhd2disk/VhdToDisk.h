@@ -62,6 +62,7 @@ class CVhdToDisk
 
 	HANDLE		m_hVhdFile;
 	HANDLE		m_hPhysicalDrive;
+	BOOL m_isVhdx;
 
 public:
 	CVhdToDisk(void);
@@ -72,6 +73,7 @@ public:
 
 
 	BOOL ParseFirstSector(HWND hDlg);
+	BOOL DumpVhdxToDisk(const LPWSTR path, const LPWSTR drive, const HWND window);
 
 protected:
 

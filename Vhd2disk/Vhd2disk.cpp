@@ -30,7 +30,7 @@ UINT APIENTRY OFNHookProc(HWND hdlg, UINT uiMsg, WPARAM wParam, LPARAM lParam)
 	if (WM_INITDIALOG==uiMsg) 
 	{ 
 		HWND hOK=GetDlgItem(GetParent(hdlg), IDOK); 
-		SetWindowText(hOK, L"Open VHD"); 
+		SetWindowText(hOK, L"Open VHD / VHDX"); 
 		return 1; 
 	} 
 	return 0; 
@@ -131,10 +131,10 @@ DWORD WINAPI DumpThread(LPVOID lpVoid)
 {
 	DUMPTHRDSTRUCT* pDumpStruct = (DUMPTHRDSTRUCT*)lpVoid;
 	
-	if(pVhd2disk->DumpVhdToDisk(pDumpStruct->sVhdPath, pDumpStruct->sDrive, pDumpStruct->hDlg))
-		SendMessage(pDumpStruct->hDlg, MYWM_UPDATE_STATUS, (WPARAM)L"VHD dumped on drive successfully!", 1);
+	if(pVhd2disk && pVhd2disk->DumpVhdToDisk(pDumpStruct->sVhdPath, pDumpStruct->sDrive, pDumpStruct->hDlg))
+		SendMessage(pDumpStruct->hDlg, MYWM_UPDATE_STATUS, (WPARAM)L"Virtual disk restored successfully!", 1);
 	else
-		SendMessage(pDumpStruct->hDlg, MYWM_UPDATE_STATUS, (WPARAM)L"Failed to dump the VHD on drive!", 1);
+		SendMessage(pDumpStruct->hDlg, MYWM_UPDATE_STATUS, (WPARAM)L"Failed to restore virtual disk!", 1);
 
 	return 0;
 }
@@ -193,7 +193,7 @@ LRESULT CALLBACK MainDlgProc( HWND hDlg, UINT Msg, WPARAM wParam, LPARAM lParam 
 			return TRUE;
 
 		case IDC_BUTTON_BROWSE_VHD:
-			if (DoFileDialog(sVhdPath, L"VHD Files (*.vhd)\0*.vhd\0All Files (*.*)\0*.*\0", L"vhd") == IDOK)
+			if (DoFileDialog(sVhdPath, L"Virtual disks (*.vhd;*.vhdx)\0*.vhd;*.vhdx\0All Files (*.*)\0*.*\0", L"vhd") == IDOK)
 			{
 				SetDlgItemText(hDlg, IDC_EDIT_VHD_FILE, sVhdPath);
 
@@ -226,7 +226,7 @@ LRESULT CALLBACK MainDlgProc( HWND hDlg, UINT Msg, WPARAM wParam, LPARAM lParam 
 			if(MessageBox(hDlg, L"Are you sure to proceed? This operation will destroy all data present on the target drive", L"Warning!", MB_OKCANCEL) == IDOK)
 			{
 				hDumpThread = CreateThread(NULL, 0, DumpThread, &dmpstruct, 0, &dwThrdID);
-				if(hDumpThread != INVALID_HANDLE_VALUE)
+				if(hDumpThread != NULL)
 				{
 					EnableWindow(GetDlgItem(hDlg, IDC_BUTTON_START), FALSE);
 					EnableWindow(GetDlgItem(hDlg, IDC_BUTTON_BROWSE_VHD), FALSE);
