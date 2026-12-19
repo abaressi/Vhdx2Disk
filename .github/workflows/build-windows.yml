@@ -17,7 +17,7 @@ jobs:
         run: |
           $project = 'Vhd2disk/Vhd2disk.vcxproj'
           if (!(Test-Path $project)) { throw "Missing ${project}: start with the complete original repository." }
-          msbuild $project /m /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0 /v:minimal
+          msbuild $project /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /v:minimal
       - name: Collect executable
         shell: pwsh
         run: |
