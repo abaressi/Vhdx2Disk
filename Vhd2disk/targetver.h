@@ -1,24 +1,23 @@
 #pragma once
 
-// Les macros suivantes définissent la plateforme minimale requise. La plateforme minimale requise
-// est la version de Windows, Internet Explorer etc. qui dispose des fonctionnalités nécessaires pour exécuter 
-// votre application. Les macros fonctionnent en activant toutes les fonctionnalités disponibles sur les versions de la plateforme jusqu'à la 
-// version spécifiée.
+// Les macros suivantes dÃ©finissent la plateforme minimale requise. La plateforme minimale requise
+// est la version de Windows, Internet Explorer etc. qui dispose des fonctionnalitÃ©s nÃ©cessaires pour exÃ©cuter 
+// votre application. Les macros fonctionnent en activant toutes les fonctionnalitÃ©s disponibles sur les versions de la plateforme jusqu'Ã  la 
+// version spÃ©cifiÃ©e.
 
-// Modifiez les définitions suivantes si vous devez cibler une plateforme avant celles spécifiées ci-dessous.
-// Reportez-vous à MSDN pour obtenir les dernières informations sur les valeurs correspondantes pour les différentes plateformes.
-#ifndef WINVER                          // Spécifie que la plateforme minimale requise est Windows Vista.
-#define WINVER 0x0600           // Attribuez la valeur appropriée à cet élément pour cibler d'autres versions de Windows.
+// Modifiez les dÃ©finitions suivantes si vous devez cibler une plateforme avant celles spÃ©cifiÃ©es ci-dessous.
+// Reportez-vous Ã  MSDN pour obtenir les derniÃ¨res informations sur les valeurs correspondantes pour les diffÃ©rentes plateformes.
+#ifdef WINVER
+#undef WINVER
 #endif
+#define WINVER 0x0602
 
-#ifndef _WIN32_WINNT            // Spécifie que la plateforme minimale requise est Windows Vista.
-#define _WIN32_WINNT 0x0600     // Attribuez la valeur appropriée à cet élément pour cibler d'autres versions de Windows.
+#ifdef _WIN32_WINNT
+#undef _WIN32_WINNT
 #endif
+#define _WIN32_WINNT 0x0602
 
-#ifndef _WIN32_WINDOWS          // Spécifie que la plateforme minimale requise est Windows 98.
-#define _WIN32_WINDOWS 0x0410 // Attribuez la valeur appropriée à cet élément pour cibler Windows Me ou version ultérieure.
+#ifdef NTDDI_VERSION
+#undef NTDDI_VERSION
 #endif
-
-#ifndef _WIN32_IE                       // Spécifie que la plateforme minimale requise est Internet Explorer 7.0.
-#define _WIN32_IE 0x0700        // Attribuez la valeur appropriée à cet élément pour cibler d'autres versions d'Internet Explorer.
-#endif
+#define NTDDI_VERSION 0x06020000
