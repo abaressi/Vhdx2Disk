@@ -140,11 +140,7 @@ BOOL CVhdToDisk::ReadDynHeader()
 
 BOOL CVhdToDisk::ParseFirstSector(HWND hDlg)
 {
-	if(m_isVhdx) {
-		ListView_DeleteAllItems(GetDlgItem(hDlg, IDC_LIST_VOLUME));
-		SetDlgItemText(hDlg, IDC_STATIC_STATUS, L"VHDX selected (partition preview unavailable)");
-		return TRUE;
-	}
+	if(m_isVhdx) return PreviewVhdxPartitions(hDlg);
 	BOOL bReturn = FALSE;
 	DWORD dwBootSector = 0x00000000;
 	DWORD dwByteRead = 0;
@@ -594,4 +590,105 @@ done:
     if(source != INVALID_HANDLE_VALUE) CloseHandle(source);
     if(virtualDisk != INVALID_HANDLE_VALUE) { DetachVirtualDisk(virtualDisk, DETACH_VIRTUAL_DISK_FLAG_NONE, 0); CloseHandle(virtualDisk); }
     return success;
+}
+
+
+// Read-only VHDX partition preview. Does not change full-disk restore semantics.
+BOOL CVhdToDisk::PreviewVhdxPartitions(HWND hDlg)
+{
+    HWND list = GetDlgItem(hDlg, IDC_LIST_VOLUME);
+    if (!list) return FALSE;
+    ListView_DeleteAllItems(list);
+    WCHAR path[MAX_PATH] = {0};
+    GetDlgItemTextW(hDlg, IDC_EDIT_VHD_FILE, path, MAX_PATH);
+    if (!path[0]) return FALSE;
+
+    const GUID vendor = {0xEC984AEC,0xA0F9,0x47E9,{0x90,0x1F,0x71,0x41,0x5A,0x66,0x34,0x5B}};
+    const GUID basicData = {0xEBD0A0A2,0xB9E5,0x4433,{0x87,0xC0,0x68,0xB6,0xB7,0x26,0x99,0xC7}};
+    const GUID efiSystem = {0xC12A7328,0xF81F,0x11D2,{0xBA,0x4B,0x00,0xA0,0xC9,0x3E,0xC9,0x3B}};
+    const GUID msr = {0xE3C9E316,0x0B5C,0x4DB8,{0x81,0x7D,0xF9,0x2D,0xF0,0x02,0x15,0xAE}};
+    VIRTUAL_STORAGE_TYPE storage = {VIRTUAL_STORAGE_TYPE_DEVICE_VHDX, vendor};
+    OPEN_VIRTUAL_DISK_PARAMETERS op = {0};
+    op.Version = OPEN_VIRTUAL_DISK_VERSION_1;
+    HANDLE vd = INVALID_HANDLE_VALUE;
+    HANDLE disk = INVALID_HANDLE_VALUE;
+    BYTE *layoutBuffer = NULL;
+    BOOL attached = FALSE, ok = FALSE;
+    DWORD err = OpenVirtualDisk(&storage, path, VIRTUAL_DISK_ACCESS_ATTACH_RO | VIRTUAL_DISK_ACCESS_GET_INFO,
+                                OPEN_VIRTUAL_DISK_FLAG_NONE, &op, &vd);
+    if (err != ERROR_SUCCESS) goto finish;
+    {
+        ATTACH_VIRTUAL_DISK_PARAMETERS ap = {0};
+        ap.Version = ATTACH_VIRTUAL_DISK_VERSION_1;
+        err = AttachVirtualDisk(vd, NULL, ATTACH_VIRTUAL_DISK_FLAG_READ_ONLY | ATTACH_VIRTUAL_DISK_FLAG_NO_DRIVE_LETTER,
+                                0, &ap, NULL);
+        if (err != ERROR_SUCCESS) goto finish;
+        attached = TRUE;
+    }
+    {
+        WCHAR device[512] = {0};
+        ULONG length = sizeof(device);
+        err = GetVirtualDiskPhysicalPath(vd, &length, device);
+        if (err != ERROR_SUCCESS) goto finish;
+        disk = CreateFileW(device, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (disk == INVALID_HANDLE_VALUE) {err = GetLastError(); goto finish;}
+    }
+    {
+        // Up to 128 partitions; reject truncated layouts instead of displaying partial results.
+        const DWORD capacity = sizeof(DRIVE_LAYOUT_INFORMATION_EX) + 128 * sizeof(PARTITION_INFORMATION_EX);
+        layoutBuffer = new BYTE[capacity];
+        if (!layoutBuffer) {err = ERROR_OUTOFMEMORY; goto finish;}
+        ZeroMemory(layoutBuffer, capacity);
+        DWORD returned = 0;
+        if (!DeviceIoControl(disk, IOCTL_DISK_GET_DRIVE_LAYOUT_EX, NULL, 0,
+                             layoutBuffer, capacity, &returned, NULL)) {err = GetLastError(); goto finish;}
+        DRIVE_LAYOUT_INFORMATION_EX *layout = (DRIVE_LAYOUT_INFORMATION_EX*)layoutBuffer;
+        if (layout->PartitionCount > 128) {err = ERROR_INSUFFICIENT_BUFFER; goto finish;}
+        int row = 0;
+        for (DWORD i = 0; i < layout->PartitionCount; ++i) {
+            PARTITION_INFORMATION_EX *part = &layout->PartitionEntry[i];
+            if (part->PartitionLength.QuadPart <= 0) continue;
+            WCHAR type[64] = {0}, start[64] = {0}, length[64] = {0};
+            if (part->PartitionStyle == PARTITION_STYLE_GPT) {
+                if (IsEqualGUID(part->Gpt.PartitionType, basicData))
+                    wcscpy_s(type, 64, L"GPT Data");
+                else if (IsEqualGUID(part->Gpt.PartitionType, efiSystem))
+                    wcscpy_s(type, 64, L"EFI System");
+                else if (IsEqualGUID(part->Gpt.PartitionType, msr))
+                    wcscpy_s(type, 64, L"MSR");
+                else wcscpy_s(type, 64, L"GPT Other");
+            } else if (part->PartitionStyle == PARTITION_STYLE_MBR) {
+                swprintf_s(type, 64, L"MBR 0x%02X", part->Mbr.PartitionType);
+            } else wcscpy_s(type, 64, L"Unknown");
+            swprintf_s(start, 64, L"%I64u MB", (ULONGLONG)part->StartingOffset.QuadPart / 1048576);
+            swprintf_s(length, 64, L"%I64u MB", (ULONGLONG)part->PartitionLength.QuadPart / 1048576);
+            LVITEMW item = {0};
+            item.mask = LVIF_TEXT;
+            item.iItem = row;
+            item.pszText = (part->PartitionStyle == PARTITION_STYLE_MBR && part->Mbr.BootIndicator) ? L"Y" : L"N";
+            int index = ListView_InsertItem(list, &item);
+            if (index < 0) {err = ERROR_INVALID_DATA; goto finish;}
+            ListView_SetItemText(list, index, 1, type);
+            ListView_SetItemText(list, index, 2, start);
+            ListView_SetItemText(list, index, 3, length);
+            ListView_SetCheckState(list, index, TRUE);
+            ++row;
+        }
+        ok = TRUE;
+    }
+finish:
+    if (layoutBuffer) delete[] layoutBuffer;
+    if (disk != INVALID_HANDLE_VALUE) CloseHandle(disk);
+    if (attached) DetachVirtualDisk(vd, DETACH_VIRTUAL_DISK_FLAG_NONE, 0);
+    if (vd != INVALID_HANDLE_VALUE) CloseHandle(vd);
+    if (ok) SetDlgItemTextW(hDlg, IDC_STATIC_STATUS,
+          L"VHDX partitions shown for reference; all partitions will be restored regardless of checkboxes.");
+    else {
+        ListView_DeleteAllItems(list);
+        WCHAR message[160] = {0};
+        swprintf_s(message, 160, L"VHDX preview unavailable (Windows error %lu). Full restore remains available.", err);
+        SetDlgItemTextW(hDlg, IDC_STATIC_STATUS, message);
+    }
+    return ok;
 }

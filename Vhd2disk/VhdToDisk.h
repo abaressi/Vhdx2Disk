@@ -73,6 +73,7 @@ public:
 
 
 	BOOL ParseFirstSector(HWND hDlg);
+	BOOL PreviewVhdxPartitions(HWND hDlg);
 	BOOL DumpVhdxToDisk(const LPWSTR path, const LPWSTR drive, const HWND window);
 
 protected:
