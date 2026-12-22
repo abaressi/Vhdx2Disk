@@ -140,9 +140,10 @@ BEGIN
             VALUE "FileVersion", "0.3.0.0"
             VALUE "InternalName", "Wooxo VHD to Disk converter"
             VALUE "LegalCopyright", "Copyright © 2011-2012 Bruno Roques"
+            VALUE "Comments", "Updated 2026 - Aaron Baressi"
             VALUE "OriginalFilename", "Vhd2disk.exe"
             VALUE "ProductName", "Vhd2disk"
-            VALUE "ProductVersion", 0.3.0"
+            VALUE "ProductVersion", "0.3.0"
         END
     END
     BLOCK "VarFileInfo"
