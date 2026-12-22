@@ -18,7 +18,7 @@
 #undef APSTUDIO_READONLY_SYMBOLS
 
 /////////////////////////////////////////////////////////////////////////////
-// Français (France) resources
+// FranÃ§ais (France) resources
 
 #if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_FRA)
 #ifdef _WIN32
@@ -47,7 +47,7 @@ BEGIN
     LTEXT           "Status:",IDC_STATIC,5,170,24,8
     LTEXT           "",IDC_STATIC_STATUS,33,170,165,8
     CONTROL         "",IDC_PROGRESS_DUMP,"msctls_progress32",NOT WS_VISIBLE | WS_BORDER,0,151,265,12
-    LTEXT           "Copyright © 2011-2012 Bruno Roques",IDC_STATIC,9,16,216,8
+    LTEXT           "Copyright Â© 2011-2012 Bruno Roques",IDC_STATIC,9,16,216,8
     LTEXT           "Wooxo - www.wooxo.com",IDC_STATIC_URL,10,26,156,8
     CONTROL         "",IDC_LIST_VOLUME,"SysListView32",LVS_REPORT | LVS_SHOWSELALWAYS | LVS_ALIGNLEFT | WS_BORDER | WS_TABSTOP,9,75,251,49
     LTEXT           "Volumes to include:",IDC_STATIC,11,65,62,8
@@ -119,8 +119,8 @@ IDI_ICON_V2D            ICON                    "v2d.ico"
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,2,0,0
- PRODUCTVERSION 0,2,0,0
+ FILEVERSION 0,3,0,0
+ PRODUCTVERSION 0,3,0,0
  FILEFLAGSMASK 0x17L
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -136,13 +136,14 @@ BEGIN
         BLOCK "040c04b0"
         BEGIN
             VALUE "CompanyName", "Wooxo - wwww.wooxo.com"
-            VALUE "FileDescription", "VHD to disk converter"
-            VALUE "FileVersion", "0, 2, 0, 0"
+            VALUE "FileDescription", "VHD and VHDX Disk Restoration Utility"
+            VALUE "FileVersion", "0.3.0.0"
             VALUE "InternalName", "Wooxo VHD to Disk converter"
-            VALUE "LegalCopyright", "Copyright © 2011-2012 Bruno Roques"
-            VALUE "OriginalFilename", "Vhd2disk"
+            VALUE "LegalCopyright", "Copyright Â© 2011-2012 Bruno Roques"
+            VALUE "Comments", "Updated 2026 - Aaron Baressi"
+            VALUE "OriginalFilename", "Vhd2disk.exe"
             VALUE "ProductName", "Vhd2disk"
-            VALUE "ProductVersion", "0, 2, 0, 0"
+            VALUE "ProductVersion", 0.3.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -163,7 +164,7 @@ BEGIN
     IDC_VHD2DISK            "VHD2DISK"
 END
 
-#endif    // Français (France) resources
+#endif    // FranÃ§ais (France) resources
 /////////////////////////////////////////////////////////////////////////////
 
 
